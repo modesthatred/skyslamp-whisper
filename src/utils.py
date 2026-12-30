@@ -536,6 +536,46 @@ def play_inserted():
     play_sound('finished')
 
 
+# ---------------------------------------------------------------------------
+# Windows clipboard history helpers (Settings → Misc / Help guide)
+# ---------------------------------------------------------------------------
+def clipboard_history_enabled():
+    """True/False if Windows clipboard history is on/off, None when unknown/non-Windows.
+
+    Reads HKCU\\Software\\Microsoft\\Clipboard\\EnableClipboardHistory (DWORD).  A
+    missing key/value means the user has not enabled clipboard history.
+    """
+    if not sys.platform.startswith('win'):
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Clipboard') as key:
+            value, _kind = winreg.QueryValueEx(key, 'EnableClipboardHistory')
+            return bool(value)
+    except FileNotFoundError:
+        return False
+    except Exception:
+        return None
+
+
+def open_clipboard_settings():
+    """Open Windows Settings → System → Clipboard (ms-settings:clipboard)."""
+    try:
+        if sys.platform.startswith('win'):
+            os.startfile('ms-settings:clipboard')
+            return True
+    except Exception:
+        pass
+    try:
+        if sys.platform.startswith('win'):
+            import subprocess
+            subprocess.Popen(['cmd', '/c', 'start', '', 'ms-settings:clipboard'])
+            return True
+    except Exception:
+        pass
+    return False
+
+
 _UNSENT_DIR = 'unsent_recordings'
 _UNSENT_README = (
     "Здесь лежат резервные копии последних диктовок (.wav).\n"

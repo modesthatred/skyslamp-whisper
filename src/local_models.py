@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 DEFAULT_MODEL_ID = 'gigaam_v4'
+# The only local model family in the catalog that can translate to English.
+TRANSLATION_MODEL_ID = 'whisper_turbo'
 DOWNLOAD_CHUNK = 1024 * 1024
 USER_AGENT = 'SkyslampWhisper/1.0 (+https://github.com/)'
 
@@ -198,6 +200,22 @@ def selected_model_id() -> str:
     except Exception:
         pass
     return DEFAULT_MODEL_ID
+
+
+def translation_model_id() -> str:
+    """Local model used when the status-bar switch is EN (translate to English)."""
+    return TRANSLATION_MODEL_ID
+
+
+def active_model_id(mode: Optional[str] = None) -> str:
+    """Local model for the current output mode: EN -> Whisper turbo, RU -> selected."""
+    if mode is None:
+        try:
+            from utils import ConfigManager
+            mode = ConfigManager.get_config_value('misc', 'return_language') or 'ru'
+        except Exception:
+            mode = 'ru'
+    return TRANSLATION_MODEL_ID if mode == 'en' else selected_model_id()
 
 
 def models_dir() -> str:
@@ -615,7 +633,7 @@ def prewarm(model_id: Optional[str] = None) -> bool:
     Best-effort: never raises; returns True if the model is ready.  Call from a
     background thread so app startup stays instant.
     """
-    mid = model_id or selected_model_id()
+    mid = model_id or active_model_id()
     if not is_installed(mid):
         return False
     try:

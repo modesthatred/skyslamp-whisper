@@ -84,8 +84,9 @@ class SkyslampWhisperApp(QObject):
     # release. Emitted from the key-listener thread, handled in the GUI thread (clipboard is GUI).
     clearPrimary = Signal()
     # Local model is missing when a dictation (or resend) is requested: ask the
-    # GUI thread to offer downloading it. Emitted from key-listener threads.
-    modelNeeded = Signal()
+    # GUI thread to offer downloading it. Emitted from key-listener threads with
+    # the model id that is needed (selected model, or the EN translate model).
+    modelNeeded = Signal(str)
 
     def __init__(self):
         """
@@ -154,9 +155,14 @@ class SkyslampWhisperApp(QObject):
         self.clearPrimary.connect(self._clear_primary_selection)
         self.modelNeeded.connect(self._offer_model_download)
         self._model_offer_open = False
+        self._model_offer_after = None
+        self._pending_model_offer = False
+        self._pending_en_after_download = False
+        self._return_lang = 'ru'
         self._prewarm_done = False
         self._prewarm_timer = None
         self._prewarm_watch_ticks = 0
+        self.help_window = None
         self._apply_console_visibility()
         prebuild_sounds()           # preload + fade all cue melodies so the first play is instant
 
@@ -175,9 +181,19 @@ class SkyslampWhisperApp(QObject):
         # The UI (tray / window) is ready now → close the PyInstaller boot splash. The
         # heavy transcription stack keeps loading in the background warm-up thread.
         self._close_splash()
-        # First-run / missing-model prompt: offered once on launch, never blocks startup.
-        if self._local_mode() and not self._local_model_installed():
-            QTimer.singleShot(1500, self._offer_model_download)
+        # Startup flow, never blocking launch:
+        #   1) first run -> Справка (help guide) once;
+        #   2) missing local model -> offer download;
+        #   3) Windows clipboard history off -> one-time tip with a Settings link.
+        self._pending_model_offer = self._local_mode() and not self._local_model_installed()
+        if not bool(ConfigManager.get_config_value('misc', 'help_shown')):
+            QTimer.singleShot(700, self._show_first_run_help)
+        elif self._pending_model_offer:
+            self._pending_model_offer = False
+            QTimer.singleShot(1200, lambda: self._offer_model_download(
+                self._needed_local_model_id(), after=self._maybe_offer_clipboard_history))
+        else:
+            QTimer.singleShot(1500, self._maybe_offer_clipboard_history)
 
     @staticmethod
     def _close_splash():
@@ -252,6 +268,7 @@ class SkyslampWhisperApp(QObject):
             threading.Thread(target=work, daemon=True).start()
         except Exception:
             pass
+
     @staticmethod
     def _local_mode():
         try:
@@ -259,38 +276,146 @@ class SkyslampWhisperApp(QObject):
         except Exception:
             return True
 
-    def _local_model_installed(self):
+    def _needed_local_model_id(self):
+        """Model required for the current output mode: EN -> Whisper turbo, RU -> selected."""
         try:
             import local_models
-            return local_models.is_installed(local_models.selected_model_id())
+            if getattr(self, '_return_lang', 'ru') == 'en':
+                return local_models.translation_model_id()
+            return local_models.selected_model_id()
+        except Exception:
+            return ''
+
+    def _local_model_installed(self, model_id=None):
+        try:
+            import local_models
+            mid = model_id or self._needed_local_model_id()
+            return bool(mid) and local_models.is_installed(mid)
         except Exception:
             return False
 
-    def _offer_model_download(self):
-        """Offer to download the selected local model (GUI thread)."""
+    # ---------------- Help guide (Справка) + first-run / clipboard tips ----------------
+    def _show_first_run_help(self):
+        try:
+            ConfigManager.set_config_value(True, 'misc', 'help_shown')
+            ConfigManager.save_config()
+        except Exception:
+            pass
+        self.show_help()
+
+    def show_help(self):
+        """Open the Help window (tray → Справка, or first launch)."""
+        try:
+            if self.help_window is None:
+                from ui.help_window import HelpWindow
+                self.help_window = HelpWindow()
+                self.help_window.closed.connect(self._on_help_closed)
+            self.help_window.show_and_raise()
+        except Exception as e:
+            ConfigManager.console_print(f'[help] could not open guide: {e}')
+
+    def _on_help_closed(self):
+        if self._pending_model_offer:
+            self._pending_model_offer = False
+            if self._local_mode():
+                mid = self._needed_local_model_id()
+                QTimer.singleShot(350, lambda: self._offer_model_download(
+                    mid, after=self._maybe_offer_clipboard_history))
+                return
+        QTimer.singleShot(350, self._maybe_offer_clipboard_history)
+
+    def _maybe_offer_clipboard_history(self):
+        """One-time Windows-style tip: enable clipboard history so all dictations
+        remain available via Win+V (with a button that opens Windows Settings)."""
+        try:
+            if not sys.platform.startswith('win'):
+                return
+            if bool(ConfigManager.get_config_value('misc', 'clipboard_history_offered')):
+                return
+            import utils as _utils
+            enabled = _utils.clipboard_history_enabled()
+            if enabled is not False:
+                if enabled is True:
+                    ConfigManager.set_config_value(True, 'misc', 'clipboard_history_offered')
+                    try:
+                        ConfigManager.save_config()
+                    except Exception:
+                        pass
+                return
+            ConfigManager.set_config_value(True, 'misc', 'clipboard_history_offered')
+            try:
+                ConfigManager.save_config()
+            except Exception:
+                pass
+            box = QMessageBox()
+            box.setWindowTitle(f'{APP_NAME} — история буфера обмена')
+            try:
+                box.setWindowIcon(QIcon(os.path.join('assets', 'app-icon.png')))
+            except Exception:
+                pass
+            box.setIcon(QMessageBox.Information)
+            box.setText('Skyslamp сохраняет каждую диктовку в буфер обмена.\n'
+                        'Включите историю буфера обмена Windows, чтобы все последние тексты '
+                        'были под рукой (Win+V).')
+            box.setInformativeText('Сейчас история выключена. Это включается в Параметры → '
+                                   'Система → Буфер обмена → История буфера обмена.')
+            btn_open = box.addButton('Открыть настройки Windows', QMessageBox.AcceptRole)
+            box.addButton('Позже', QMessageBox.RejectRole)
+            box.setDefaultButton(btn_open)
+            box.exec()
+            if box.clickedButton() is btn_open:
+                _utils.open_clipboard_settings()
+        except Exception as e:
+            ConfigManager.console_print(f'[clipboard] offer failed: {e}')
+
+    def _run_model_offer_after(self):
+        cb = getattr(self, '_model_offer_after', None)
+        self._model_offer_after = None
+        if cb is not None:
+            QTimer.singleShot(450, cb)
+
+    def _offer_model_download(self, model_id=None, after=None):
+        """Offer to download a missing local model (GUI thread).
+
+        model_id=None -> the model needed for the current mode; ``after`` is an
+        optional callback run once the dialog has been dismissed.
+        """
+        if getattr(self, '_model_offer_open', False):
+            if after is not None:
+                QTimer.singleShot(450, after)
+            return
+        self._model_offer_after = after
         try:
             import local_models
-            mid = local_models.selected_model_id()
+            mid = model_id or self._needed_local_model_id() or local_models.selected_model_id()
             info = local_models.get_model(mid)
         except Exception:
+            self._run_model_offer_after()
             return
         if local_models.is_installed(mid):
-            return
-        if getattr(self, '_model_offer_open', False):
+            self._run_model_offer_after()
             return
         self._model_offer_open = True
         try:
+            is_translate = (mid == local_models.translation_model_id())
             box = QMessageBox()
-            box.setWindowTitle(f'{APP_NAME} — локальная модель')
+            box.setWindowTitle(f'{APP_NAME} — ' + ('перевод на английский' if is_translate else 'локальная модель'))
             try:
                 box.setWindowIcon(QIcon(os.path.join('assets', 'app-icon.png')))
             except Exception:
                 pass
             box.setIcon(QMessageBox.Question)
-            box.setText(f'Для локальной диктовки нужна модель {info.name} (≈ {info.size_mb} МБ).')
-            box.setInformativeText(
-                'Скачать её сейчас? Модель работает на этом компьютере; интернет нужен '
-                'только для загрузки. Позже её можно выбрать или сменить в Настройках → Модель.')
+            if is_translate:
+                box.setText(f'Для перевода на английский (режим EN) нужна локальная модель '
+                            f'{info.name} (≈ {info.size_mb} МБ).')
+                box.setInformativeText(
+                    'Она может работать вместе с обычной моделью: в режиме RU используется '
+                    'выбранная модель, в EN — эта. Скачать её сейчас?')
+            else:
+                box.setText(f'Для локальной диктовки нужна модель {info.name} (≈ {info.size_mb} МБ).')
+                box.setInformativeText(
+                    'Скачать её сейчас? Модель работает на этом компьютере; интернет нужен '
+                    'только для загрузки. Позже её можно выбрать или сменить в Настройках → Модель.')
             btn_dl = box.addButton(f'Скачать {info.name}', QMessageBox.AcceptRole)
             btn_set = box.addButton('Открыть настройки', QMessageBox.ActionRole)
             box.addButton('Позже', QMessageBox.RejectRole)
@@ -298,6 +423,8 @@ class SkyslampWhisperApp(QObject):
             box.exec()
             clicked = box.clickedButton()
             if clicked is btn_dl:
+                if is_translate:
+                    self._pending_en_after_download = True
                 self.settings_window.show_and_raise()
                 self.settings_window.open_model_tab_and_download(mid)
             elif clicked is btn_set:
@@ -307,6 +434,7 @@ class SkyslampWhisperApp(QObject):
             ConfigManager.console_print(f'[local] model offer failed: {e}')
         finally:
             self._model_offer_open = False
+            self._run_model_offer_after()
 
     def _apply_console_visibility(self):
         """Show or hide the log console to match misc.show_console — applied at
@@ -392,6 +520,7 @@ class SkyslampWhisperApp(QObject):
             self.status_window.resendSignal.connect(self.on_resend_last)
             self.status_window.pickFileSignal.connect(self.on_pick_file)
             self.status_window.langToggleSignal.connect(self.on_lang_toggle)
+            self.status_window.langModelNeeded.connect(self._on_lang_model_needed)
             # Queued bridge into the GUI thread for the поточность strip/badge (see the
             # threadsChanged declaration for why this MUST NOT be a direct call).
             self.threadsChanged.connect(self.status_window.setThreads)
@@ -501,6 +630,10 @@ class SkyslampWhisperApp(QObject):
         settings_action = QAction('Настройки', self.app)
         settings_action.triggered.connect(self.settings_window.show_and_raise)
         tray_menu.addAction(settings_action)
+
+        help_action = QAction('Справка', self.app)
+        help_action.triggered.connect(self.show_help)
+        tray_menu.addAction(help_action)
 
         # Local transcription history: click an item to put it back on the clipboard.
         self._history_menu = QMenu('История диктовок', tray_menu)
@@ -630,6 +763,20 @@ class SkyslampWhisperApp(QObject):
         try:
             self.key_listener.update_activation_keys()
             print('[main] settings applied without restart')
+            # A translation model was just downloaded after the user tried EN: turn EN on
+            # now that Whisper large-v3-turbo is installed.
+            if self._pending_en_after_download:
+                import local_models
+                if self._local_mode() and local_models.is_installed(local_models.translation_model_id()):
+                    self._pending_en_after_download = False
+                    self._apply_return_lang('en', prewarm=False)
+                    if hasattr(self, 'status_window'):
+                        self.status_window.set_output_lang('en')
+            if hasattr(self, 'status_window'):
+                try:
+                    self.status_window.refresh_lang_button()
+                except Exception:
+                    pass
             # Re-read the local backend on the next take; if the model/backend changed,
             # warm the newly selected model in the background.
             def _rewarm_local():
@@ -750,12 +897,14 @@ class SkyslampWhisperApp(QObject):
         """
         if self.result_thread and self.result_thread.isRunning():
             return
-        # Local mode needs its model on disk before recording. If it is missing, don't
-        # waste the take: ask the GUI thread to offer the download (settings opens with
-        # one click) and bail out.
-        if self._local_mode() and not self._local_model_installed():
-            self.modelNeeded.emit()
-            return
+        # Local mode needs its model on disk before recording (RU: selected model,
+        # EN: Whisper large-v3-turbo). If it is missing, don't waste the take: ask the
+        # GUI thread to offer the download (settings opens with one click) and bail out.
+        if self._local_mode():
+            needed = self._needed_local_model_id()
+            if needed and not self._local_model_installed(needed):
+                self.modelNeeded.emit(needed)
+                return
 
         # Safety: release the Settings mic-test meter's input stream before recording. If the
         # user left Settings→Звук open, that meter holds a second capture on the same device,
@@ -822,10 +971,17 @@ class SkyslampWhisperApp(QObject):
         ConfigManager.console_print(f'[flow] take {seq}: thread finished')
         self._reap_take(seq)
 
-    def on_lang_toggle(self, lang):
-        """RU/EN switch on the status bar changed the dictation OUTPUT language:
-        'ru' = transcribe what you speak, 'en' = translate your speech to English. Persist it
-        (survives restart) and apply to the NEXT take + the in-flight thread if still recording."""
+    def _on_lang_model_needed(self):
+        """EN was clicked in local mode without the translation model installed."""
+        try:
+            import local_models
+            mid = local_models.translation_model_id()
+        except Exception:
+            mid = None
+        self._offer_model_download(mid)
+
+    def _apply_return_lang(self, lang, prewarm=True):
+        """Persist the RU/EN output mode and apply it to the next/in-flight take."""
         self._return_lang = 'en' if lang == 'en' else 'ru'
         if self.result_thread is not None:
             self.result_thread.mode = self._return_lang   # in case a take is mid-recording
@@ -835,6 +991,23 @@ class SkyslampWhisperApp(QObject):
         except Exception:
             pass
         ConfigManager.console_print(f'Dictation output language: {self._return_lang}')
+        if prewarm and self._local_mode():
+            # Warm the model for the newly selected mode in the background
+            # (RU -> selected model, EN -> Whisper large-v3-turbo).
+            def work():
+                try:
+                    import local_models
+                    local_models.prewarm()
+                except Exception:
+                    pass
+            threading.Thread(target=work, daemon=True).start()
+
+    def on_lang_toggle(self, lang):
+        """RU/EN switch on the status bar changed the dictation OUTPUT language:
+        'ru' = transcribe what you speak, 'en' = translate your speech to English.
+        In local mode EN requires Whisper large-v3-turbo; the status bar only emits
+        this signal when it is available (or the API backend is active)."""
+        self._apply_return_lang(lang, prewarm=True)
 
     def stop_result_thread(self):
         """
@@ -1144,9 +1317,11 @@ class SkyslampWhisperApp(QObject):
         by 'resend last' and the file picker)."""
         if getattr(self, '_resend_thread', None) and self._resend_thread.isRunning():
             return
-        if self._local_mode() and not self._local_model_installed():
-            self.modelNeeded.emit()
-            return
+        if self._local_mode():
+            needed = self._needed_local_model_id()
+            if needed and not self._local_model_installed(needed):
+                self.modelNeeded.emit(needed)
+                return
         if self.result_thread and self.result_thread.isRunning():
             # Abandon the in-progress take, but SAVE it if it has speech — a click on
             # resend/folder is often accidental (e.g. while dragging the bar), and the

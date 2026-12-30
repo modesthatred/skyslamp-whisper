@@ -74,7 +74,7 @@ Write-Host "== PyInstaller ==" -ForegroundColor Cyan
     --hidden-import PySide6.QtSvg --hidden-import winsound `
     --hidden-import httpx --hidden-import socksio --collect-submodules socksio `
     --hidden-import local_models --hidden-import transcription --hidden-import speech_api `
-    --hidden-import flowlog --hidden-import usage --hidden-import history `
+    --hidden-import flowlog --hidden-import usage --hidden-import history --hidden-import ui.help_window `
     --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQuickWidgets `
     --exclude-module PySide6.QtWebEngine --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtWebEngineWidgets `
     --exclude-module PySide6.QtWebChannel --exclude-module PySide6.QtWebSockets `

@@ -34,6 +34,19 @@ First public release. Based on the private 0.6.x fork of
   `transcribe` is off by default because on short phrases local recognition
   finishes before its 1 s cue ends. Stereo melody masters are kept in
   `assets/sounds/masters/`.
+- **Help guide (Справка)**: a designed instruction window (RU/EN) describing
+  every status-bar button, the tray menu and settings. It opens automatically on
+  first launch, from the tray menu («Справка»), and explains that EN translation
+  needs Whisper large-v3-turbo. Hover hints on status-bar buttons now appear in
+  180 ms instead of the OS default (~700 ms).
+- **Windows clipboard history helper**: a one-time tip (with a button opening
+  `ms-settings:clipboard`) when clipboard history is off, plus a permanent status
+  row with «Open Windows Settings» / «Check» in Settings → Misc and a callout in
+  Справка. Skyslamp never reads the clipboard.
+- **EN routes to Whisper large-v3-turbo locally**: both the RU model (e.g. GigaAM
+  v4) and the translation model can stay downloaded together; the RU/EN pill is
+  highlighted while the translation model is missing, clicking EN offers the
+  download, and EN switches on automatically once it is installed.
 - **Personal glossary** (`model_options.common.glossary`, Settings → API):
   comma-separated terms and `heard=preferred` pairs (e.g. `клауд=Claude`)
   applied with every backend. Parakeet uses vocabulary biasing, Whisper/Qwen3/API

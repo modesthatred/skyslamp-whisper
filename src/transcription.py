@@ -115,12 +115,19 @@ def _decode_file_16k(file_path):
 
 def _local_infer(pcm, mode='ru'):
     """Run the selected local model on 16 kHz float32 PCM, applying prompt/translate rules."""
-    model_id = local_models.selected_model_id()
-    info = local_models.get_model(model_id)
-    if mode == 'en' and not info.supports_translate:
-        raise LocalModelError(
-            f'Модель {info.name} не переводит на английский. Выберите Whisper large-v3-turbo '
-            f'или включите API в настройках.')
+    if mode == 'en':
+        # EN is a separate route: regardless of which model is selected for normal
+        # dictation (e.g. GigaAM v4), translation uses the local Whisper turbo model
+        # if it is installed.  Both models can stay downloaded side by side.
+        model_id = local_models.translation_model_id()
+        info = local_models.get_model(model_id)
+        if not info.supports_translate:
+            raise LocalModelError(
+                f'Модель {info.name} не переводит на английский. Выберите Whisper large-v3-turbo '
+                f'или включите API в настройках.')
+    else:
+        model_id = local_models.selected_model_id()
+        info = local_models.get_model(model_id)
     common = ConfigManager.get_config_section('model_options').get('common', {}) or {}
     task = 'translate' if mode == 'en' else 'transcribe'
     # transcribe_pcm passes prompt only to model families that support it

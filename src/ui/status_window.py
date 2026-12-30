@@ -4,12 +4,13 @@ from PySide6.QtCore import (Qt, Signal, Slot, QByteArray, QPropertyAnimation,
                           QPoint, QRect, QSize, QRectF, QTimer, QEvent)
 from PySide6.QtGui import QPainter, QColor, QPixmap, QIcon, QFont, QFontMetrics, QPainterPath, QBrush, QPen
 from PySide6.QtWidgets import (
-    QApplication, QWidget, QLabel, QPushButton, QGraphicsOpacityEffect
+    QApplication, QWidget, QLabel, QPushButton, QGraphicsOpacityEffect, QToolTip
 )
 from PySide6.QtSvg import QSvgRenderer
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from utils import ConfigManager, list_journals
+import local_models
 
 # ---------------------------------------------------------------------------
 # Design spec (from Claude Design handoff): a 400x60 frosted, always-on-top
@@ -161,10 +162,18 @@ class StatusWindow(QWidget):
     resendSignal = Signal()      # "resend last" — re-recognise the last saved recording
     pickFileSignal = Signal()    # folder icon — pick any audio file and recognise it
     langToggleSignal = Signal(str)  # RU/EN output-language switch (emits the new mode)
+    langModelNeeded = Signal()      # user tried to enable EN but no local translation model
 
     def __init__(self):
         super().__init__()
         self.state = 'recording'
+        # Fast hover hints (180 ms instead of the OS default ~700 ms).
+        self._tip_widget = None
+        self._tip_text = ''
+        self._tip_timer = QTimer(self)
+        self._tip_timer.setSingleShot(True)
+        self._tip_timer.setInterval(180)
+        self._tip_timer.timeout.connect(self._show_hover_tip)
         self.dark = (ConfigManager.get_config_value('misc', 'theme') == 'dark')
         self._lang = ConfigManager.get_config_value('misc', 'return_language') or 'ru'
         _pro = ConfigManager.get_config_value('misc', 'pro_interface')
@@ -196,20 +205,20 @@ class StatusWindow(QWidget):
         self.pro_btn = QPushButton(self)
         self.pro_btn.setObjectName('proBtn')
         self.pro_btn.setCursor(Qt.PointingHandCursor)
-        self.pro_btn.setToolTip('Pro-интерфейс: вкл — все кнопки; выкл — классический минимальный вид.')
+        self.pro_btn.setToolTip('PRO: вкл — полный статус-бар со всеми кнопками; выкл — упрощённый вид (тема и Пауза/Отмена).')
         self.pro_btn.clicked.connect(self._toggle_pro)
 
         self.theme_btn = QPushButton(self)
         self.theme_btn.setGeometry(10, (GRIP_H - 18) // 2, 18, 18)
         self.theme_btn.setCursor(Qt.PointingHandCursor)
-        self.theme_btn.setToolTip('Light / Dark')
+        self.theme_btn.setToolTip('Сменить тему статус-бара: светлая / тёмная.')
         self.theme_btn.clicked.connect(self._toggle_theme)
 
         # Sound on/off toggle, right next to the theme circle.
         self.sound_btn = QPushButton(self)
         self.sound_btn.setGeometry(10 + 18 + 3, (GRIP_H - 18) // 2, 18, 18)
         self.sound_btn.setCursor(Qt.PointingHandCursor)
-        self.sound_btn.setToolTip('Sound on / off')
+        self.sound_btn.setToolTip('Звуковые сигналы: вкл / выкл (общий выключатель; отдельные звуки — в Настройки → Звук).')
         self.sound_btn.clicked.connect(self._toggle_sound)
 
         # RU/EN output-language switch, on the grip next to the theme/sound toggles.
@@ -218,14 +227,14 @@ class StatusWindow(QWidget):
         self.lang_btn.setGeometry(10 + 18 + 3 + 18 + 6, 2, 30, 16)
         self.lang_btn.setObjectName('langBtn')
         self.lang_btn.setCursor(Qt.PointingHandCursor)
-        self.lang_btn.setToolTip('Язык результата: RU — как говоришь, EN — перевод на английский. Клик — переключить.')
+        self.lang_btn.setToolTip('Язык результата: RU — как говоришь, EN — перевод на английский. Клик — переключить.')  # updated in _update_lang_btn
         self.lang_btn.clicked.connect(self._toggle_lang)
 
         self.close_btn = QPushButton(self)
         self.close_btn.setGeometry(BAR_W - 10 - 18, (GRIP_H - 18) // 2, 18, 18)
         self.close_btn.setCursor(Qt.PointingHandCursor)
         self.close_btn.setObjectName('closeBtn')
-        self.close_btn.setToolTip('Close')
+        self.close_btn.setToolTip('Закрыть панель и отменить текущую запись.')
         self.close_btn.clicked.connect(self.closeSignal.emit)
 
         # "resend last": re-recognise the most recent saved recording. Tiny lowercase text
@@ -243,7 +252,7 @@ class StatusWindow(QWidget):
         self.resend_btn.setGeometry(resend_x, 2, resend_w, 16)
         self.resend_btn.setObjectName('resendBtn')
         self.resend_btn.setCursor(Qt.PointingHandCursor)
-        self.resend_btn.setToolTip('Распознать последнюю сохранённую запись заново и вставить')
+        self.resend_btn.setToolTip('resend last: заново распознать последнюю сохранённую запись и вставить текст (если результат вышел неудачным).')
         self.resend_btn.clicked.connect(self.resendSignal.emit)
 
         # Folder icon, just LEFT of 'resend last': open a file picker (starting in the
@@ -253,7 +262,7 @@ class StatusWindow(QWidget):
         self.open_btn.setGeometry(resend_x - 6 - 16, (GRIP_H - 16) // 2, 16, 16)
         self.open_btn.setObjectName('openBtn')
         self.open_btn.setCursor(Qt.PointingHandCursor)
-        self.open_btn.setToolTip('Выбрать аудиофайл и распознать его (по умолчанию — папка сохранённых записей)')
+        self.open_btn.setToolTip('Папка: выбрать аудиофайл (WAV/FLAC/OGG/MP3) и распознать его.')
         self.open_btn.clicked.connect(self.pickFileSignal.emit)
 
         # Row: status icon
@@ -295,29 +304,66 @@ class StatusWindow(QWidget):
         self.pause_btn.setFixedSize(110, 34)
         self.pause_btn.setIconSize(QSize(15, 15))
         self.pause_btn.setCursor(Qt.PointingHandCursor)
+        self.pause_btn.setToolTip('Пауза / продолжить запись.')
         self.pause_btn.clicked.connect(self.pauseSignal.emit)
+
+        self.cancel_btn.setToolTip('Отмена: сбросить запись и распознавание.')
 
         # Mini input-level meter, just left of Pause (shown in Pro mode while the mic is live).
         self.meter = _MiniMeter(self)
         self.meter.setGeometry(BAR_W - 10 - 110 - 8 - 110 - 6 - 30, GRIP_H + 12, 30, 16)
+        self.meter.setToolTip('Уровень микрофона: полоски двигаются, когда вас слышно.')
         self.meter.setVisible(False)
 
         self._layout_grip()
         self._restyle()
         self._render_state()
 
-        # Drag-through: pressing + moving on any grip button drags the whole bar instead of
+        # Drag-through: pressing + moving on any button drags the whole bar instead of
         # firing the button, so you can grab the grip anywhere (even over a button) to move
-        # the window without accidentally triggering resend/folder/etc.
+        # the window without accidentally triggering resend/folder/etc.  The same filter
+        # also shows hover hints after just 180 ms instead of the OS ~700 ms delay.
         for b in (self.pro_btn, self.theme_btn, self.sound_btn, self.lang_btn, self.open_btn,
-                  self.resend_btn, self.close_btn):
+                  self.resend_btn, self.close_btn, self.pause_btn, self.cancel_btn, self.meter):
             b.installEventFilter(self)
 
+    # ---------------- fast hover hints (180 ms) ----------------
+    def _show_hover_tip(self):
+        w = self._tip_widget
+        if w is None or not self._tip_text:
+            return
+        try:
+            if w.isVisible() and w.underMouse():
+                QToolTip.showText(w.mapToGlobal(w.rect().bottomLeft()), self._tip_text, w)
+        except Exception:
+            pass
+
+    def _hide_hover_tip(self):
+        try:
+            self._tip_timer.stop()
+        except Exception:
+            pass
+        self._tip_widget = None
+        self._tip_text = ''
+        try:
+            QToolTip.hideText()
+        except Exception:
+            pass
+
     def eventFilter(self, obj, event):
-        """Make the grip buttons 'drag-through': a press+move becomes a window drag (and the
-        click is suppressed); only a clean tap in place fires the button. Fixes accidentally
-        hitting resend/folder while dragging the bar."""
+        """Fast hover tooltips + 'drag-through' buttons: a press+move becomes a window
+        drag (and the click is suppressed); only a clean tap in place fires the button."""
         et = event.type()
+        if et == QEvent.Enter and hasattr(obj, 'toolTip'):
+            txt = obj.toolTip() or ''
+            if txt:
+                self._tip_widget = obj
+                self._tip_text = txt
+                self._tip_timer.start()
+        elif et in (QEvent.Leave, QEvent.MouseButtonPress, QEvent.Hide):
+            self._hide_hover_tip()
+        elif et == QEvent.ToolTip:
+            return True          # custom timer already shows the hint much sooner
         if et == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
             self._gb_press = event.globalPosition().toPoint()
             self._gb_dragging = False
@@ -432,13 +478,37 @@ class StatusWindow(QWidget):
         self._update_lang_btn()
         self._update_pro_btn()
 
+    @staticmethod
+    def _en_available():
+        """True if EN translation can work now: cloud API, or Whisper turbo installed."""
+        try:
+            if ConfigManager.get_config_value('model_options', 'use_api'):
+                return True
+            return local_models.is_installed(local_models.translation_model_id())
+        except Exception:
+            return True
+
+    def _lang_needs_model(self):
+        return (not self._en_available())
+
     def _update_lang_btn(self):
-        """Reflect the current output language on the grip pill. EN is accented (amber) so
-        it's obvious the output will be TRANSLATED to English; RU is subtle/neutral."""
+        """Reflect the current output mode on the RU/EN pill.
+
+        - EN active and available: amber accent (translation mode).
+        - RU active: subtle/neutral.
+        - Local mode without Whisper large-v3-turbo: the pill is highlighted amber
+          (RU) or red (EN) as a reminder that EN needs that model downloaded;
+          clicking EN then offers the download instead of switching.
+        """
         en = (self._lang == 'en')
+        needs = self._lang_needs_model()
         self.lang_btn.setText('EN' if en else 'RU')
-        if en:
+        if en and not needs:
             col, bg, bd = '#e0930a', 'rgba(224,147,10,0.16)', 'rgba(224,147,10,0.55)'
+        elif en and needs:
+            col, bg, bd = '#e0483d', 'rgba(224,72,61,0.18)', 'rgba(224,72,61,0.70)'
+        elif needs:
+            col, bg, bd = '#e0930a', 'rgba(224,147,10,0.10)', 'rgba(224,147,10,0.60)'
         else:
             col = '#aab0bb' if self.dark else '#8b909c'
             bg = 'transparent'
@@ -447,10 +517,42 @@ class StatusWindow(QWidget):
             "QPushButton#langBtn{border:1px solid %s;border-radius:8px;background:%s;"
             "font-family:'Segoe UI';font-size:9px;font-weight:700;color:%s;}"
             "QPushButton#langBtn:hover{border-color:%s;}" % (bd, bg, col, col))
+        try:
+            if needs:
+                self.lang_btn.setToolTip(
+                    'RU — как говоришь; EN — перевод на английский. Для EN нужна локальная модель '
+                    'Whisper large-v3-turbo (~886 МБ) — нажмите на EN, чтобы скачать её. '
+                    'Обе модели могут быть скачаны одновременно: RU использует выбранную, EN — Whisper.')
+            else:
+                self.lang_btn.setToolTip(
+                    'Язык результата: RU — как говоришь; EN — перевод на английский '
+                    '(облачный API или локальная Whisper large-v3-turbo). Клик — переключить.')
+        except Exception:
+            pass
+
+    def refresh_lang_button(self):
+        """Re-read backend/model availability (called after Settings save/download)."""
+        try:
+            self._update_lang_btn()
+        except Exception:
+            pass
+
+    def set_output_lang(self, lang):
+        """Programmatically reflect the output mode (e.g. after EN model download)."""
+        self._lang = 'en' if lang == 'en' else 'ru'
+        self._update_lang_btn()
 
     def _toggle_lang(self):
-        """Flip RU<->EN and tell main (which persists it + applies to the next take)."""
-        self._lang = 'en' if self._lang == 'ru' else 'ru'
+        """Flip RU<->EN and tell main. In local mode EN is refused (and explained)
+        until the translation model Whisper large-v3-turbo is downloaded."""
+        if self._lang == 'ru':
+            if not self._en_available():
+                self._update_lang_btn()
+                self.langModelNeeded.emit()
+                return
+            self._lang = 'en'
+        else:
+            self._lang = 'ru'
         self._update_lang_btn()
         self.langToggleSignal.emit(self._lang)
 
@@ -676,6 +778,7 @@ class StatusWindow(QWidget):
     def force_close(self):
         """Hard reset + hide the bar (used by Cancel): stop the pulse and forget any
         paused/transcribing state so nothing lingers into the next take."""
+        self._hide_hover_tip()
         self._stop_pulse()
         self.state = 'recording'
         self.setThreads([])
@@ -738,6 +841,7 @@ class StatusWindow(QWidget):
         # every 'idle'/'error' (i.e. after each transcription); emitting closeSignal
         # would fire cancel_session (cancel cue + stop) on normal completion. The ×
         # button cancels explicitly via its own clicked→closeSignal connection.
+        self._hide_hover_tip()
         super().closeEvent(event)
 
     def mousePressEvent(self, event):

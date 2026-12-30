@@ -177,6 +177,14 @@ post_processing:
       - pynput
 
 misc:
+  help_shown:
+    value: false
+    type: bool
+    description: "Whether the first-run Help guide (Справка) has been shown once. Set to true automatically after the first display."
+  clipboard_history_offered:
+    value: false
+    type: bool
+    description: "Whether the one-time Windows clipboard-history suggestion has been shown. Set to true automatically."
   start_minimized:
     value: true
     type: bool

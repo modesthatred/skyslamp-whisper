@@ -26,7 +26,8 @@ from PySide6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QProg
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from ui.key_recorder_dialog import KeyRecorderDialog
 from utils import (ConfigManager, list_input_devices, read_api_key_file,
-                   write_api_key_file, MicMonitor, APP_NAME, APP_VERSION, play_sound)
+                   write_api_key_file, MicMonitor, APP_NAME, APP_VERSION, play_sound,
+                   clipboard_history_enabled, open_clipboard_settings)
 import local_models
 
 
@@ -526,7 +527,16 @@ class LocalModelsPanel(QWidget):
             return
         self._thread = None
         self._active_id = None
-        self._select(mid)
+        selected = local_models.selected_model_id()
+        if not local_models.is_installed(selected):
+            # First model on disk: select it and make the local backend active.
+            self._select(mid)
+        else:
+            # Keep the current RU model (e.g. GigaAM v4) when adding another one
+            # (e.g. Whisper large-v3-turbo just for EN translation); both stay installed.
+            self._error.pop(mid, None)
+            self._update_all()
+            self.modelActivated.emit(mid)
 
     def _on_failed(self, mid, msg):
         if mid != self._active_id:
@@ -1065,6 +1075,33 @@ class SettingsWindow(QWidget):
             field['widget'] = self._mic_meter
             return self._mic_meter
 
+        if typ == 'clipboard_history':
+            # Windows clipboard-history helper row (display + buttons, no config value).
+            box = QWidget()
+            hl = QHBoxLayout(box)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setSpacing(8)
+            status = QLabel('')
+            status.setWordWrap(True)
+            status.setStyleSheet('background:transparent; font-size:12px; font-weight:600;')
+            btn_check = QPushButton(self.t('clip_check'))
+            btn_check.setObjectName('clipbtn')
+            btn_check.setCursor(Qt.PointingHandCursor)
+            btn_check.clicked.connect(self._refresh_clipboard_fields)
+            btn_open = QPushButton(self.t('clip_open'))
+            btn_open.setObjectName('clipbtn')
+            btn_open.setCursor(Qt.PointingHandCursor)
+            btn_open.clicked.connect(self._open_clipboard_settings)
+            hl.addWidget(status, 1)
+            hl.addWidget(btn_check, 0, Qt.AlignVCenter)
+            hl.addWidget(btn_open, 0, Qt.AlignVCenter)
+            field['widget'] = box
+            field['status_label'] = status
+            field['check_btn'] = btn_check
+            field['open_btn'] = btn_open
+            self._refresh_clipboard_field(field)
+            return box
+
         if typ == 'slider':
             s = QSlider(Qt.Horizontal)
             s.setRange(0, 100)
@@ -1171,8 +1208,43 @@ class SettingsWindow(QWidget):
         except Exception:
             pass
 
+    # ---------------- Windows clipboard history helpers ----------------
+    def _refresh_clipboard_field(self, field):
+        try:
+            enabled = clipboard_history_enabled()
+            lbl = field.get('status_label')
+            if lbl is None:
+                return
+            if enabled is True:
+                lbl.setText(self.t('clip_status_on'))
+                lbl.setStyleSheet('background:transparent; font-size:12px; font-weight:600; color:#1f7a4d;')
+            elif enabled is False:
+                lbl.setText(self.t('clip_status_off'))
+                lbl.setStyleSheet('background:transparent; font-size:12px; font-weight:600; color:#b96a00;')
+            else:
+                lbl.setText(self.t('clip_status_na'))
+                lbl.setStyleSheet('background:transparent; font-size:12px; font-weight:600; color:#7a8290;')
+            if field.get('open_btn') is not None:
+                field['open_btn'].setEnabled(enabled is not None)
+            if field.get('check_btn') is not None:
+                field['check_btn'].setEnabled(enabled is not None)
+        except Exception:
+            pass
+
+    def _refresh_clipboard_fields(self):
+        for f in self._all_fields:
+            if f.get('type') == 'clipboard_history':
+                self._refresh_clipboard_field(f)
+
+    def _open_clipboard_settings(self):
+        open_clipboard_settings()
+        # The user may toggle the switch in Windows Settings and come back; re-check.
+        QTimer.singleShot(1200, self._refresh_clipboard_fields)
+        QTimer.singleShot(3500, self._refresh_clipboard_fields)
+
     def _fields_misc(self):
         return [
+            {'i18n': 'clipboard_history', 'type': 'clipboard_history', 'path': None, 'h': 56},
             {'i18n': 'start_minimized', 'type': 'toggle', 'path': ('misc', 'start_minimized')},
             {'i18n': 'show_console', 'type': 'toggle', 'path': ('misc', 'show_console')},
             {'i18n': 'print_terminal', 'type': 'toggle', 'path': ('misc', 'print_to_terminal')},
@@ -1233,7 +1305,7 @@ class SettingsWindow(QWidget):
     def _collect(self, field):
         typ = field['type']
         w = field['widget']
-        if typ in ('meter', 'usage'):
+        if typ in ('meter', 'usage', 'clipboard_history'):
             return None                     # display-only, no config value
         if typ == 'toggle':
             return bool(w.isChecked())
@@ -1265,6 +1337,9 @@ class SettingsWindow(QWidget):
                 typ = f['type']
                 if typ in ('meter', 'usage'):
                     continue                    # display-only, nothing to load
+                if typ == 'clipboard_history':
+                    self._refresh_clipboard_field(f)
+                    continue
                 val = ConfigManager.get_config_value(*f['path'])
                 if typ == 'soundcue':
                     f['toggle'].setChecked(bool(val))
@@ -1304,7 +1379,7 @@ class SettingsWindow(QWidget):
     def _save(self):
         before = {k: ConfigManager.get_config_value(*k) for k in self.RESTART_REQUIRED_KEYS}
         for f in self._all_fields:
-            if f['type'] in ('meter', 'usage'):
+            if f['type'] in ('meter', 'usage', 'clipboard_history'):
                 continue                        # display-only, nothing to save
             value = self._collect(f)
             if f.get('is_api_key'):
@@ -1371,6 +1446,12 @@ class SettingsWindow(QWidget):
                 w.setItemText(1, self.t('backend_api'))
             if f['type'] == 'soundcue' and f.get('play_btn') is not None:
                 f['play_btn'].setToolTip(self.t('sound_preview'))
+            if f['type'] == 'clipboard_history':
+                if f.get('open_btn') is not None:
+                    f['open_btn'].setText(self.t('clip_open'))
+                if f.get('check_btn') is not None:
+                    f['check_btn'].setText(self.t('clip_check'))
+                self._refresh_clipboard_field(f)
         if self._local_hint is not None:
             self._local_hint.setText(self.t('model_local_hint'))
         if self._hw_label is not None:
@@ -1565,6 +1646,12 @@ QPushButton#playbtn {{
 }}
 QPushButton#playbtn:hover {{ border-color:{ACCENT}; background:#f2f5ff; }}
 QPushButton#playbtn:pressed {{ background:#e4eaff; }}
+QPushButton#clipbtn {{
+    background:#ffffff; border:1px solid rgba(40,44,56,0.18); border-radius:8px;
+    padding:5px 10px; color:{INK}; font-size:11px; font-weight:600;
+}}
+QPushButton#clipbtn:hover {{ border-color:{ACCENT}; color:#3a3f7a; }}
+QPushButton#clipbtn:disabled {{ color:{INK_FAINT}; border-color:rgba(40,44,56,0.08); }}
 
 QToolButton#help {{
     border:1.4px solid {INK_FAINT}; border-radius:9px; color:{INK_FAINT};
@@ -1645,6 +1732,11 @@ def build_i18n():
             'lang_auto': 'Auto (detect)', 'lang_ru': 'Русский', 'lang_en': 'English',
             'lang_uk': 'Українська', 'lang_de': 'Deutsch', 'lang_es': 'Español',
             'lang_fr': 'Français', 'lang_it': 'Italiano',
+            'clipboard_history': 'Clipboard history (Windows)',
+            'clip_status_on': '✓ On — every dictation stays in clipboard history (Win+V)',
+            'clip_status_off': 'Off — enable it so every dictation stays in clipboard history (Win+V)',
+            'clip_status_na': 'Only available on Windows',
+            'clip_open': 'Open Windows Settings', 'clip_check': 'Check',
             'snd_enabled': 'Sound cues', 'snd_volume': 'Cue volume',
             'snd_start': 'Recording start', 'snd_transcribe': 'Recognition start',
             'snd_finished': 'Text inserted', 'snd_pause': 'Pause / resume',
@@ -1674,6 +1766,7 @@ def build_i18n():
             'h_writing_delay': 'Delay between simulated key presses, in seconds.',
             'h_remove_caps': 'Lowercase the result.',
             'h_input_method': 'How recognised text lands in the active app. clipboard = paste via Ctrl+V (fast, recommended). pynput = type it character by character (slow).',
+            'h_clipboard_history': 'Skyslamp leaves every recognised text in the clipboard, but Windows stores only the last item until clipboard history is enabled. Turn it on in Settings → System → Clipboard → Clipboard history (or press Win+V → Turn on), then Win+V in any app lists all recent dictations. This button opens the right Windows Settings page; the status is refreshed on window open and with «Check». Skyslamp itself never reads your clipboard.',
             'h_snd_enabled': 'Master switch for all sound cues. The speaker button on the status bar toggles the same setting. Each cue below has its own switch and a ▶ preview button; the sounds are original fragments of Skyslamp melodies.',
             'h_snd_volume': 'Playback volume for all cues (0–100).',
             'h_snd_start': 'start.wav — “Sand start”: plays the moment recording begins.',
@@ -1737,6 +1830,11 @@ def build_i18n():
             'lang_auto': 'Авто (определять)', 'lang_ru': 'Русский', 'lang_en': 'English',
             'lang_uk': 'Українська', 'lang_de': 'Deutsch', 'lang_es': 'Español',
             'lang_fr': 'Français', 'lang_it': 'Italiano',
+            'clipboard_history': 'История буфера обмена (Windows)',
+            'clip_status_on': '✓ Включена — все диктовки сохраняются в истории (Win+V)',
+            'clip_status_off': 'Выключена — включите, чтобы все диктовки оставались в истории (Win+V)',
+            'clip_status_na': 'Доступно только в Windows',
+            'clip_open': 'Открыть настройки Windows', 'clip_check': 'Проверить',
             'snd_enabled': 'Звуковые сигналы', 'snd_volume': 'Громкость сигналов',
             'snd_start': 'Начало записи', 'snd_transcribe': 'Начало распознавания',
             'snd_finished': 'Текст вставлен', 'snd_pause': 'Пауза / продолжение',
@@ -1766,6 +1864,7 @@ def build_i18n():
             'h_writing_delay': 'Задержка между нажатиями клавиш, секунды.',
             'h_remove_caps': 'Приводить результат к нижнему регистру.',
             'h_input_method': 'Как распознанный текст попадает в активное приложение. clipboard — вставка через Ctrl+V (быстро, рекомендуется). pynput — печать по символу (медленно).',
+            'h_clipboard_history': 'Skyslamp оставляет каждый распознанный текст в буфере обмена, но Windows хранит только последний, пока не включена история буфера. Включите её в Параметры → Система → Буфер обмена → История буфера обмена (или Win+V → «Включить») — и Win+V в любом приложении покажет все последние диктовки. Кнопка открывает нужную страницу Параметров Windows; статус обновляется при открытии окна и по кнопке «Проверить». Сам Skyslamp ваш буфер не читает.',
             'h_snd_enabled': 'Общий выключатель всех звуковых сигналов. Кнопка-динамик на статус-баре переключает это же. У каждого сигнала ниже свой переключатель и кнопка ▶ для прослушивания; это оригинальные фрагменты мелодий Skyslamp.',
             'h_snd_volume': 'Громкость всех сигналов (0–100).',
             'h_snd_start': 'start.wav — «Sand start»: звучит в момент начала записи.',
