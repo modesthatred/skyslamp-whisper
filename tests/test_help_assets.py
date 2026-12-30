@@ -13,5 +13,5 @@ def test_help_guide_images_exist_and_are_landscape():
             head = f.read(24)
         assert head[:8] == b'\x89PNG\r\n\x1a\n'
         w, h = struct.unpack('>II', head[16:24])
-        assert (w, h) == (1800, 1090)
+        assert (w, h) == (1800, 1140)
         assert os.path.getsize(p) > 100_000
