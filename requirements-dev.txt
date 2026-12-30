@@ -1,0 +1,5 @@
+# Development / build tools
+-r requirements.txt
+pytest>=8.0
+pyinstaller>=6.11
+pillow>=10.0

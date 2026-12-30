@@ -1,0 +1,27 @@
+# Skyslamp Whisper — runtime dependencies (Windows / Linux / macOS source run)
+# Python 3.10+ (tested on 3.13 and 3.14, Windows x64).
+
+# --- Local speech recognition (default backend): GGUF models via transcribe.cpp ---
+# transcribe-cpp pulls transcribe-cpp-native (CPU + Vulkan on Windows/Linux,
+# Metal/CPU on macOS). CUDA is optional: pip install "transcribe-cpp[cu12]".
+transcribe-cpp==0.6.0
+
+# --- Optional cloud API client (Groq / OpenAI / any OpenAI-compatible server) ---
+httpx>=0.27
+socksio>=1.0          # socks5:// proxies
+
+# --- Audio: microphone capture + WAV/FLAC/OGG/MP3 decoding ---
+numpy>=1.26
+sounddevice>=0.4.6
+soundfile>=0.12
+webrtcvad-wheels>=2.0.14
+
+# --- UI / tray / hotkeys / clipboard ---
+# PySide6-Essentials = Qt core widgets without WebEngine/3D/Charts.
+# <6.12: PySide6 6.12.0 leaks one reference per Signal.emit on Python < 3.12.
+PySide6-Essentials>=6.8,<6.12
+pynput>=1.7.6
+pyperclip>=1.8
+
+# --- Config ---
+PyYAML>=6.0

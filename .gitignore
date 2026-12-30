@@ -1,0 +1,55 @@
+# --- Secrets & user data: NEVER commit these ---
+API_KEY.txt
+КЛЮЧ_API.txt
+.env
+.env.*
+# Runtime config (local settings/proxy); the default lives in src/config.example.yaml
+src/config.yaml
+# Downloaded GGUF models (hundreds of MB)
+models/
+# Runtime logs, local dictation history and recording backups
+logs/
+history.jsonl
+history.jsonl.tmp
+unsent_recordings/
+*.wav
+# Bundled original Skyslamp sound cues + melody masters only
+!assets/*.wav
+!assets/sounds/*.wav
+!assets/sounds/masters/*.wav
+*.part
+*.gguf
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Build output ---
+build/
+dist/
+_build/
+*.spec
+*.manifest
+*.7z
+*.tar.gz
+*.zip
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

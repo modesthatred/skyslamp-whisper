@@ -1,0 +1,61 @@
+model_options:
+  use_api: false
+  common:
+    temperature: 0.0
+    initial_prompt: Голосовая диктовка. Технические термины, имена сервисов, английские
+      слова в русской речи. Правильная пунктуация и заглавные буквы.
+    initial_prompt_en: Voice dictation. Technical terms, service names, and proper
+      nouns.
+    glossary: ''
+  api:
+    quota_audio_seconds_hour: 7200
+    quota_audio_seconds_day: 28800
+    model: whisper-large-v3
+    base_url: https://api.groq.com/openai/v1
+    translate_model: null
+    chunk_seconds: 600
+    max_upload_mb: 24
+    api_key: ''
+    use_proxy: true
+    proxy: null
+    prewarm_connection: true
+    upload_format: wav
+  local:
+    model: gigaam_v4
+    backend: auto
+recording_options:
+  activation_key: MOUSE_MIDDLE
+  input_backend: auto
+  recording_mode: voice_activity_detection
+  sound_device: null
+  sample_rate: 16000
+  silence_duration: 2000
+  min_duration: 200
+post_processing:
+  writing_key_press_delay: 0.005
+  trailing: space
+  remove_capitalization: false
+  input_method: clipboard
+misc:
+  start_minimized: true
+  show_console: false
+  print_to_terminal: true
+  hide_status_window: false
+  theme: dark
+  pro_interface: true
+  classic_show_meter: false
+  ui_language: ru
+  return_language: ru
+  unsent_keep: 5
+  transcribe_passes: 2
+  request_timeout: 60
+sounds:
+  enabled: true
+  volume: 80
+  start: true
+  stop: false
+  transcribe: true
+  finished: true
+  pause: false
+  cancel: true
+  empty: false

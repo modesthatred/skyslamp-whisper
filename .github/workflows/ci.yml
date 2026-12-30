@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Secret scan
+        run: python scripts/check_secrets.py
+      - name: Byte-compile check
+        run: python -m compileall -q src tests scripts skyslamp_whisper.py run.py
+      - name: Unit tests
+        run: python -m pytest -q
+
+  build-windows:
+    name: Windows build (PyInstaller)
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1 -Python python
+      - name: Verify bundle
+        shell: pwsh
+        run: |
+          $exe = "dist/SkyslampWhisper/SkyslampWhisper.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          $dll = Get-ChildItem "dist/SkyslampWhisper/_internal" -Recurse -Filter "transcribe.dll" | Select-Object -First 1
+          if (-not $dll) { throw "transcribe.dll missing from bundle" }
+          if (Test-Path "dist/SkyslampWhisper/API_KEY.txt") { throw "API_KEY.txt must not be bundled" }
+          if (Test-Path "dist/SkyslampWhisper/КЛЮЧ_API.txt") { throw "legacy key file must not be bundled" }
+          Write-Host "Bundle looks good: $exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyslampWhisper-win-x64-online
+          path: dist/SkyslampWhisper
+          if-no-files-found: error

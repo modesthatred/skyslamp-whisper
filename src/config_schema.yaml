@@ -1,0 +1,274 @@
+# Configuration schema for Skyslamp Whisper.
+# The Settings window reads labels/help from src/ui/settings_window.py; the
+# descriptions below are the canonical English reference for each option.
+model_options:
+  use_api:
+    value: false
+    type: bool
+    description: "Backend switch. false (default) = local GGUF speech model on this computer (private, works offline after download). true = cloud API (Groq / OpenAI / any OpenAI-compatible server)."
+
+  common:
+    temperature:
+      value: 0.0
+      type: float
+      description: "Sampling temperature for the API transcription model (only some models honour it). 0 is the most predictable."
+    initial_prompt:
+      value: "Голосовая диктовка. Технические термины, имена сервисов, английские слова в русской речи. Правильная пунктуация и заглавные буквы."
+      type: str
+      description: "Context hint for models that support prompts (Whisper, Qwen3-ASR, and API Whisper models): names, terms, spellings. GigaAM and Parakeet ignore it."
+    initial_prompt_en:
+      value: "Voice dictation. Technical terms, service names, and proper nouns."
+      type: str
+      description: "Prompt used in EN mode (the RU/EN switch on the status bar set to EN, which translates speech to English). Works with the API and Whisper large-v3-turbo; GigaAM, Parakeet and Qwen3-ASR transcribe only."
+    glossary:
+      value: ""
+      type: str
+      description: "Personal glossary: comma-separated terms that must keep their spelling (TypeScript, OpenCode, GigaAM). Use heard=preferred for transliterations: клауд=Claude, опенкод=OpenCode. Parakeet uses it as vocabulary bias, Whisper/Qwen3/API get it in the prompt, and every backend gets an instant deterministic spell correction (no speed cost). GigaAM ignores prompts, so it relies on the correction."
+
+  api:
+    quota_audio_seconds_hour:
+      value: 7200
+      type: int
+      description: "Audio limit of your Groq tier per hour, in seconds (free tier: 7200). Only scales the quota bar in Settings -> API."
+    quota_audio_seconds_day:
+      value: 28800
+      type: int
+      description: "Audio limit of your Groq tier per day, in seconds (free tier: 28800). Only scales the quota bar in Settings -> API."
+    model:
+      value: whisper-large-v3
+      type: str
+      description: "Cloud API model. === whisper-large-v3 (Groq default): most accurate and used for EN translation. === whisper-large-v3-turbo (Groq): faster, cheaper, cannot translate. === whisper-1 / gpt-4o-mini-transcribe / gpt-4o-transcribe: OpenAI models (set base_url to https://api.openai.com/v1)."
+      options:
+        - whisper-large-v3
+        - whisper-large-v3-turbo
+        - whisper-1
+        - gpt-4o-mini-transcribe
+        - gpt-4o-transcribe
+    base_url:
+      value: https://api.groq.com/openai/v1
+      type: str
+      description: "Server address (OpenAI-compatible): Groq, OpenAI, or a self-hosted server."
+      options:
+        - https://api.groq.com/openai/v1
+        - https://api.openai.com/v1
+    translate_model:
+      value: null
+      type: str
+      description: "Model for EN mode (translate speech to English). Empty = automatic: whisper-large-v3 on Groq, whisper-1 on OpenAI."
+    chunk_seconds:
+      value: 600
+      type: int
+      description: "Long recordings are split into chunks of this many seconds before upload."
+    max_upload_mb:
+      value: 24
+      type: float
+      description: "Audio files larger than this (MB) are decoded and uploaded in chunks."
+    api_key:
+      value: ""
+      type: str
+      description: "Cloud API key (Groq keys start with gsk_, OpenAI keys with sk-). Stored in API_KEY.txt next to the program; that file is git-ignored. Never commit it."
+    use_proxy:
+      value: true
+      type: bool
+      description: "Route API requests and model downloads through the proxy below (or HTTPS_PROXY/HTTP_PROXY when the field is empty). Turn off to connect directly."
+    proxy:
+      value: null
+      type: str
+      description: "Proxy URL, e.g. http://127.0.0.1:10808 or socks5://127.0.0.1:1080. Used for cloud API requests and for downloading local models from Hugging Face."
+    prewarm_connection:
+      value: true
+      type: bool
+      description: "Open the TLS/proxy connection while recording starts so the API request reuses a warm tunnel."
+    upload_format:
+      value: wav
+      type: str
+      description: "Audio format uploaded to the API: wav (default) or flac (about half the size, lossless)."
+      options:
+        - wav
+        - flac
+
+  # Configuration options for local GGUF models (transcribe.cpp)
+  local:
+    model:
+      value: gigaam_v4
+      type: str
+      description: "Local speech model id. gigaam_v4 (default, RU/EN), gigaam_v3 (RU, same as Hex), parakeet_v3 (25 languages), qwen3_asr (30 languages), whisper_turbo (99 languages + EN translation). Models are downloaded on demand from Settings -> Model."
+      options:
+        - gigaam_v4
+        - gigaam_v3
+        - parakeet_v3
+        - qwen3_asr
+        - whisper_turbo
+    backend:
+      value: auto
+      type: str
+      description: "Compute backend for transcribe.cpp. auto picks the best available GPU (Vulkan/CUDA/Metal), falling back to CPU. Set cpu if a GPU driver misbehaves."
+      options:
+        - auto
+        - cpu
+        - vulkan
+        - cuda
+        - metal
+
+recording_options:
+  activation_key:
+    value: MOUSE_MIDDLE
+    type: str
+    description: "Key or mouse button that starts/stops dictation. Record it in Settings -> Recording."
+  input_backend:
+    value: auto
+    type: str
+    description: "Library used to detect the activation key. Leave on auto."
+    options:
+      - auto
+      - evdev
+      - pynput
+  recording_mode:
+    value: voice_activity_detection
+    type: str
+    description: "voice_activity_detection stops after a pause in speech; press_to_toggle stops on the next press; hold_to_record records while held; continuous keeps going until pressed again."
+    options:
+      - continuous
+      - voice_activity_detection
+      - press_to_toggle
+      - hold_to_record
+  sound_device:
+    value: null
+    type: str
+    description: "Microphone to record from. Stores the device NAME (survives reboots better than an index); null = system default input."
+  sample_rate:
+    value: 16000
+    type: int
+    description: "Recording sample rate in Hz. 16000 is what transcribe.cpp models expect natively."
+  silence_duration:
+    value: 2000
+    type: int
+    description: "How long a pause in speech auto-stops the recording, in milliseconds."
+  min_duration:
+    value: 200
+    type: int
+    description: "Minimum recording length in milliseconds; shorter takes are discarded."
+
+post_processing:
+  writing_key_press_delay:
+    value: 0.005
+    type: float
+    description: "Delay between simulated key presses (pynput mode), in seconds."
+  trailing:
+    value: space
+    type: str
+    description: "What to append after each inserted phrase: none, space, period, period_newline, period_double_newline."
+    options:
+      - none
+      - space
+      - period
+      - period_newline
+      - period_double_newline
+  remove_capitalization:
+    value: false
+    type: bool
+    description: "Lowercase the transcription."
+  input_method:
+    value: clipboard
+    type: str
+    description: "clipboard = paste via Ctrl+V (fast, recommended; the result stays in the clipboard). pynput = type character by character (slow)."
+    options:
+      - clipboard
+      - pynput
+
+misc:
+  start_minimized:
+    value: true
+    type: bool
+    description: "Start in the system tray and begin listening immediately, without showing the Start window. Takes effect on the next launch."
+  show_console:
+    value: false
+    type: bool
+    description: "Show a console window with live logs at launch. OFF is recommended."
+  print_to_terminal:
+    value: true
+    type: bool
+    description: "Print status messages to the console (also always written to logs/flow.log)."
+  hide_status_window:
+    value: false
+    type: bool
+    description: "Hide the floating status bar while dictating."
+  theme:
+    value: dark
+    type: str
+    description: "Status bar colour theme: light or dark."
+    options:
+      - light
+      - dark
+  pro_interface:
+    value: true
+    type: bool
+    description: "ON = full status bar (PRO pill, sound, RU/EN, theme, folder, resend last, level meter). OFF = minimal Classic bar."
+  classic_show_meter:
+    value: false
+    type: bool
+    description: "Show the input level bars on the recording bar in Classic view."
+  ui_language:
+    value: ru
+    type: str
+    description: "Settings window language: ru or en."
+    options:
+      - ru
+      - en
+  return_language:
+    value: ru
+    type: str
+    description: "Dictation output mode. ru = transcribe in the spoken language. en = translate speech to English (API or local Whisper large-v3-turbo)."
+    options:
+      - ru
+      - en
+  unsent_keep:
+    value: 5
+    type: int
+    description: "How many recent recordings to keep in unsent_recordings/ as a backup. Every take is saved before transcription; 0 = keep none."
+  transcribe_passes:
+    value: 2
+    type: int
+    description: "API mode only: how many parallel recognition passes to run (half with prompt, half without); the cleanest/fullest result is picked. Range 1-6. Local mode always runs a single pass."
+  request_timeout:
+    value: 60
+    type: int
+    description: "API mode: seconds to wait for the server to answer one request before the take fails. Local mode is not affected."
+
+sounds:
+  enabled:
+    value: true
+    type: bool
+    description: "Master switch for sound cues. Also toggled by the speaker button on the status bar."
+  volume:
+    value: 80
+    type: int
+    description: "Sound cue volume, 0-100."
+  start:
+    value: true
+    type: bool
+    description: "Play start.wav (Sand start) when recording begins."
+  stop:
+    value: false
+    type: bool
+    description: "Play stop.wav (Spr!te stop) when recording stops, before recognition."
+  transcribe:
+    value: true
+    type: bool
+    description: "Play transcribe.wav (Your Soul transcribe) when recognition starts."
+  finished:
+    value: true
+    type: bool
+    description: "Play finished.wav (Your Soul pasted-finished) when the text is inserted."
+  pause:
+    value: false
+    type: bool
+    description: "Play pause.wav (Dark pause) when recording is paused or resumed."
+  cancel:
+    value: true
+    type: bool
+    description: "Play cancel.wav (Spr!te stop) when a session is cancelled."
+  empty:
+    value: false
+    type: bool
+    description: "Play beep.wav when a take produced no text (silence or filtered)."

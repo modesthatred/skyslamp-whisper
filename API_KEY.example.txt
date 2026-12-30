@@ -1,0 +1,7 @@
+# Skyslamp Whisper — optional cloud API key.
+# Local models (the default) do not need this file.
+# Copy this file to API_KEY.txt and paste your key on the line below, or enter it
+# in Settings → API (the app writes API_KEY.txt for you).
+# Groq keys start with gsk_, OpenAI keys with sk-.
+# Get a Groq key: https://console.groq.com/keys
+# API_KEY.txt is git-ignored. Never commit your real key.
