@@ -30,8 +30,10 @@ First public release. Based on the private 0.6.x fork of
 - **Sound cue system**: all seven original Skyslamp melody fragments restored
   (`start`, `stop`, `transcribe`, `finished`, `pause`, `cancel`, `empty/beep`),
   with a master switch, volume slider, per-event toggles and ▶ preview buttons
-  in Settings → Sounds. `start` is now enabled by default; stereo melody masters
-  are kept in `assets/sounds/masters/`.
+  in Settings → Sounds. `start`, `finished` and `cancel` are enabled by default;
+  `transcribe` is off by default because on short phrases local recognition
+  finishes before its 1 s cue ends. Stereo melody masters are kept in
+  `assets/sounds/masters/`.
 - **Personal glossary** (`model_options.common.glossary`, Settings → API):
   comma-separated terms and `heard=preferred` pairs (e.g. `клауд=Claude`)
   applied with every backend. Parakeet uses vocabulary biasing, Whisper/Qwen3/API

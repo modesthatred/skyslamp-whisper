@@ -7,7 +7,7 @@
 | Файл | Событие | Мелодия-источник | По умолчанию |
 | --- | --- | --- | --- |
 | `start.wav` | начало записи | «Sand start» | вкл |
-| `transcribe.wav` | начало распознавания | «Your Soul» (transcribe) | вкл |
+| `transcribe.wav` | начало распознавания | «Your Soul» (transcribe) | выкл |
 | `finished.wav` | текст вставлен | «Your Soul» (pasted-finished) | вкл |
 | `cancel.wav` | отмена активной сессии | «Spr!te stop» | вкл |
 | `pause.wav` | пауза / продолжение | «Dark pause» | выкл |

@@ -54,7 +54,7 @@ sounds:
   volume: 80
   start: true
   stop: false
-  transcribe: true
+  transcribe: false
   finished: true
   pause: false
   cancel: true

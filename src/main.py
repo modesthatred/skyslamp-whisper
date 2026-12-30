@@ -154,6 +154,9 @@ class SkyslampWhisperApp(QObject):
         self.clearPrimary.connect(self._clear_primary_selection)
         self.modelNeeded.connect(self._offer_model_download)
         self._model_offer_open = False
+        self._prewarm_done = False
+        self._prewarm_timer = None
+        self._prewarm_watch_ticks = 0
         self._apply_console_visibility()
         prebuild_sounds()           # preload + fade all cue melodies so the first play is instant
 
@@ -202,10 +205,53 @@ class SkyslampWhisperApp(QObject):
             if self._local_mode() and self._local_model_installed():
                 import local_models
                 local_models.prewarm()
+                self._prewarm_done = True
         except Exception:
             pass
 
     # ---------------- local model helpers ----------------
+    def _arm_model_watch(self):
+        """If the app starts before the model file is unpacked/downloaded, keep checking
+        briefly and prewarm it automatically the moment it appears (so the first real
+        dictation never pays the cold model/GPU-kernel cost)."""
+        try:
+            if not self._local_mode() or self._local_model_installed():
+                return
+            if self._prewarm_timer is None:
+                self._prewarm_timer = QTimer(self)
+                self._prewarm_timer.setInterval(2000)
+                self._prewarm_timer.timeout.connect(self._watch_for_model)
+            self._prewarm_watch_ticks = 90      # 3 minutes
+            self._prewarm_timer.start()
+        except Exception:
+            pass
+
+    def _watch_for_model(self):
+        try:
+            self._prewarm_watch_ticks -= 1
+            if self._prewarm_watch_ticks <= 0 or not self._local_mode():
+                if self._prewarm_timer is not None:
+                    self._prewarm_timer.stop()
+                return
+            if not self._local_model_installed():
+                return
+            if self._prewarm_timer is not None:
+                self._prewarm_timer.stop()
+            if self._prewarm_done:
+                return
+
+            def work():
+                try:
+                    import local_models
+                    local_models.prewarm()
+                except Exception:
+                    pass
+                finally:
+                    self._prewarm_done = True
+
+            threading.Thread(target=work, daemon=True).start()
+        except Exception:
+            pass
     @staticmethod
     def _local_mode():
         try:
@@ -364,6 +410,9 @@ class SkyslampWhisperApp(QObject):
         # Now that the tray + key listener are up (app is usable), warm the heavy
         # lazily-deferred imports in the background so the first dictation is instant.
         threading.Thread(target=self._warmup_heavy, daemon=True).start()
+        # Unpacking a fresh zip can finish after the .exe is already launched; in that
+        # case the startup warm-up saw no model.  Watch for it and prewarm when ready.
+        QTimer.singleShot(100, self._arm_model_watch)
 
     @staticmethod
     def _check_pyside_emit_leak():
@@ -589,6 +638,7 @@ class SkyslampWhisperApp(QObject):
                     local_models.unload_all()
                     if self._local_mode() and self._local_model_installed():
                         local_models.prewarm()
+                        self._prewarm_done = True
                 except Exception:
                     pass
             threading.Thread(target=_rewarm_local, daemon=True).start()

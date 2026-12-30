@@ -253,9 +253,9 @@ sounds:
     type: bool
     description: "Play stop.wav (Spr!te stop) when recording stops, before recognition."
   transcribe:
-    value: true
+    value: false
     type: bool
-    description: "Play transcribe.wav (Your Soul transcribe) when recognition starts."
+    description: "Play transcribe.wav (Your Soul transcribe) when recognition starts. Off by default: local recognition is often faster than this cue, so it gets cut off by the inserted-text cue on short phrases."
   finished:
     value: true
     type: bool

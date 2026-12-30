@@ -40,6 +40,20 @@ def test_all_cue_files_present_and_loadable(cue_env):
     assert any('soul' in m.lower() or 'finished' in m.lower() for m in masters)
 
 
+def test_sound_cue_defaults(clean_config):
+    from utils import ConfigManager
+    assert ConfigManager.get_config_value('sounds', 'enabled') is True
+    assert ConfigManager.get_config_value('sounds', 'start') is True
+    assert ConfigManager.get_config_value('sounds', 'finished') is True
+    assert ConfigManager.get_config_value('sounds', 'cancel') is True
+    # Recognition-start cue is off by default: on short phrases the insertion cue
+    # arrives before the 1 s transcribe melody finishes.
+    assert ConfigManager.get_config_value('sounds', 'transcribe') is False
+    assert ConfigManager.get_config_value('sounds', 'stop') is False
+    assert ConfigManager.get_config_value('sounds', 'pause') is False
+    assert ConfigManager.get_config_value('sounds', 'empty') is False
+
+
 def test_master_switch_and_per_event_toggles(cue_env):
     utils, played = cue_env
     from utils import ConfigManager

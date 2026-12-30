@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach assets to (created if missing)"
+        required: true
+        default: "v1.0.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows packages (online + offline)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Build online package (no model)
+        shell: pwsh
+        run: ./build.ps1 -Python python -Zip
+      - name: Build offline package (GigaAM v4 bundled)
+        shell: pwsh
+        run: ./build.ps1 -Python python -BundleDefaultModel -Zip
+      - name: Attach packages to the GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $online = Get-ChildItem dist -Filter "SkyslampWhisper-*-online.zip" | Select-Object -First 1
+          $offline = Get-ChildItem dist -Filter "SkyslampWhisper-*-offline.zip" | Select-Object -First 1
+          if (-not $online -or -not $offline) { throw "Expected zip artifacts were not built" }
+          Write-Host "Online:  $($online.FullName) ($([math]::Round($online.Length/1MB,1)) MB)"
+          Write-Host "Offline: $($offline.FullName) ($([math]::Round($offline.Length/1MB,1)) MB)"
+          gh release view $env:TAG --json id *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --title "Skyslamp Whisper $env:TAG" --notes "Skyslamp Whisper $env:TAG"
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          }
+          gh release upload $env:TAG $online.FullName $offline.FullName --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+          gh release view $env:TAG --json url,assets
