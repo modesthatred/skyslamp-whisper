@@ -27,7 +27,7 @@
 
 **Skyslamp Whisper** — лёгкое приложение для диктовки: нажимаете горячую клавишу (по умолчанию — средняя кнопка мыши), говорите, отпускаете — распознанный текст сам вставляется в активное окно. Работает из системного трея и не мешает работе.
 
-Проект вырос из приватной ветки [WhisperWriter](https://github.com/savbell/whisper-writer) 0.6.x. В публичной версии 1.0.0:
+Проект вырос из приватной ветки [WhisperWriter](https://github.com/savbell/whisper-writer) 0.6.x. В версии **1.1.0**:
 
 - **Локальный режим включён по умолчанию** (`model_options.use_api: false`). Ключи не нужны.
 - **Менеджер моделей** прямо в настройках: скачивание с прогрессом и отменой, проверка SHA-256, выбор и удаление.
@@ -106,16 +106,30 @@
 
 ## Быстрый старт
 
-### Вариант 1. Готовый exe (Windows 10/11 x64)
+### Вариант 1. Установщик (рекомендуется)
 
-1. Скачайте архив из раздела **Releases** и распакуйте в любую папку (например, `D:\Apps\SkyslampWhisper`).
-2. Запустите `SkyslampWhisper.exe`. Приложение появится в трее и предложит скачать модель **GigaAM v4** (≈ 255 МБ).
-3. Нажмите **«Скачать GigaAM v4»** — загрузка идёт с прогрессом в окне настроек. После проверки модель сразу выбирается.
-4. Нажмите среднюю кнопку мыши, скажите фразу и либо сделайте паузу (~2 с), либо нажмите кнопку ещё раз — текст вставится в активное поле.
+1. Скачайте `SkyslampWhisper-1.1.0-win-x64-setup.exe` из раздела **Releases** и запустите. Права администратора не нужны: программа ставится в `%LOCALAPPDATA%\Programs\SkyslampWhisper` (папку можно изменить в установщике), создаёт ярлык в меню «Пуск» и по желанию — на рабочем столе.
+2. Внутри уже лежит модель **GigaAM v4** — после установки можно сразу диктовать, даже без интернета.
+3. Нажмите среднюю кнопку мыши, скажите фразу и либо сделайте паузу (~2 с), либо нажмите кнопку ещё раз — текст вставится в активное поле.
+4. **Обновление:** запустите установщик новой версии поверх старой — `src/config.yaml`, `API_KEY.txt`, `history.jsonl`, записи и скачанные модели не перезаписываются. **Удаление:** «Параметры Windows → Приложения»; настройки, ключ, история и скачанные модели остаются в папке установки (удалите её вручную, если не нужны).
 
-Интернет после скачивания модели не нужен. Если хотите офлайн-архив с уже вложенной моделью, соберите его сами: `build.ps1 -BundleDefaultModel -Zip` (см. ниже).
+### Вариант 2. Portable ZIP (без установки)
 
-### Вариант 2. Запуск из исходников
+1. Скачайте из **Releases** архив `...-offline.zip` (с GigaAM v4 внутри, ~310 МБ) или `...-online.zip` (~80 МБ, модель докачивается при первом запуске) и распакуйте в любую папку (например, `D:\Apps\SkyslampWhisper`).
+2. Запустите `SkyslampWhisper.exe`. В online-версии приложение появится в трее и предложит скачать модель **GigaAM v4** (≈ 255 МБ) — нажмите **«Скачать GigaAM v4»** в окне настроек (загрузка идёт с прогрессом, после проверки SHA-256 модель сразу выбирается).
+3. Нажмите среднюю кнопку мыши, скажите фразу и либо сделайте паузу (~2 с), либо нажмите кнопку ещё раз — текст вставится в активное поле.
+
+Интернет после скачивания модели не нужен.
+
+### Вариант 3. Linux (x86_64: Ubuntu 22.04+, Debian 12+, Mint 21+)
+
+1. Скачайте из **Releases** `SkyslampWhisper-1.1.0-linux-x64-offline.tar.gz` (с GigaAM v4 внутри) или `...-online.tar.gz` (без модели) и распакуйте: `tar -xzf SkyslampWhisper-1.1.0-linux-x64-offline.tar.gz`.
+2. Запустите `./SkyslampWhisper/SkyslampWhisper` — или поставьте для текущего пользователя (без root): `cd SkyslampWhisper && ./install.sh`. Появятся команда `skyslamp-whisper` (`~/.local/bin`), ярлык «Skyslamp Whisper» в меню приложений и папка `~/.local/opt/SkyslampWhisper`. Удаление: `~/.local/opt/SkyslampWhisper/uninstall.sh` (с `--purge` — вместе с настройками и историей).
+3. Python не нужен, всё внутри архива. Если не хватает системных библиотек: `sudo apt install libportaudio2 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1`; звук — PipeWire/PulseAudio/ALSA обычного десктопа.
+4. Проверка без GUI: `./SkyslampWhisper/SkyslampWhisper --check` (загрузит и прогреет модель), `--mic` (покажет микрофоны и запишет 2 с).
+5. **Рекомендуется сеанс X11 (Xorg):** глобальная горячая клавиша и вставка через Ctrl+V работают через X11. На Wayland глобальная клавиша может не срабатывать в чужих окнах (нужны пакет `evdev` и группа `input`, см. подсказку в `logs/flow.log`), а вставка — в нативных Wayland-окнах. Трей в KDE/Xfce/Cinnamon/MATE работает из коробки, в GNOME нужен AppIndicator-extension.
+
+### Вариант 4. Запуск из исходников
 
 Нужен Python 3.10–3.14 (проверено на 3.13 и 3.14, Windows x64; Linux/macOS тоже поддерживаются).
 
@@ -192,11 +206,15 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 powershell -ExecutionPolicy Bypass -File build.ps1 -Python .venv\Scripts\python.exe
 
-# офлайн-сборка с вложенной GigaAM v4 + zip:
-powershell -ExecutionPolicy Bypass -File build.ps1 -Python .venv\Scripts\python.exe -BundleDefaultModel -Zip
+# офлайн-сборка (GigaAM v4 внутри) + zip + установщик Inno Setup:
+powershell -ExecutionPolicy Bypass -File build.ps1 -Python .venv\Scripts\python.exe -BundleDefaultModel -Zip -Installer
 ```
 
-Результат: `dist\SkyslampWhisper\SkyslampWhisper.exe` (плюс `dist\SkyslampWhisper-1.0.0-win-x64-online.zip` или `...-offline.zip`). Скрипт сам запускает проверку секретов, пересобирает иконку/сплэш из `assets/icon-source.png`, собирает onedir-пакет PyInstaller, копирует свежий `config.example.yaml` как `config.yaml` (не ваши локальные настройки) и никогда не кладёт `API_KEY.txt` в сборку.
+Результат: `dist\SkyslampWhisper\SkyslampWhisper.exe` (плюс `dist\SkyslampWhisper-<версия>-win-x64-online.zip`, `...-offline.zip` и `...-setup.exe`). Скрипт сам запускает проверку секретов, пересобирает иконку/сплэш из `assets/icon-source.png`, собирает onedir-пакет PyInstaller, копирует свежий `config.example.yaml` как `config.yaml` (не ваши локальные настройки) и никогда не кладёт `API_KEY.txt` в сборку.
+
+- **Установщик** (`installer\SkyslampWhisper.iss`, Inno Setup 6.3+ или 7.x): ставится только для текущего пользователя в `%LOCALAPPDATA%\Programs\SkyslampWhisper` (без UAC, чтобы приложение могло писать настройки, историю и модели рядом с exe). При обновлении не перезаписывает `src\config.yaml`; пользовательские файлы (`API_KEY.txt`, `history.jsonl`, `unsent_recordings/`, скачанные модели) установщик не трогает. Отдельно собирается через `scripts\build_installer.ps1` (после `build.ps1 -BundleDefaultModel`).
+- **Linux x86_64** (`scripts\build_linux.sh`, сборка на Ubuntu 22.04, glibc 2.35+): `env PYTHON=.venv/bin/python ./scripts/build_linux.sh --tar` — онлайн-архив, `--bundle-model --tar` — офлайн-архив с GigaAM v4 (`dist\SkyslampWhisper-<версия>-linux-x64-{online,offline}.tar.gz`). Внутри архива: `SkyslampWhisper` (PyInstaller onedir: Python, Qt, transcribe.cpp, pynput), `assets/`, `src/config.yaml`, а также `install.sh` / `uninstall.sh` для установки в `~/.local/opt/SkyslampWhisper` без root. CI прогоняет GUI-смоук под Xvfb и `--check` с загрузкой модели.
+- **Версии:** единственный источник — `APP_VERSION` в `src/utils.py` (SemVer). Каждое опубликованное изменение получает новую версию, раздел в `CHANGELOG.md`, тег `vX.Y.Z` и отдельный релиз; `tests/test_version.py` следит, чтобы версия, CHANGELOG, установщик и `release.yml` не разъезжались. GitHub Actions по тегу `v*` (`.github/workflows/release.yml`) собирает установщик и оба архива и прикрепляет их к релизу.
 
 ## Разработка и тесты
 
@@ -208,7 +226,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Python .venv\Scripts\python.
 
 - `scripts/check_secrets.py` проверяет все файлы, которые попадут в git (tracked + untracked без ignore), на токены Groq/OpenAI/xAI/Anthropic/Google/GitHub/Hugging Face, приватные ключи и запрещённые runtime-файлы (`API_KEY.txt`, `src/config.yaml`, `.env`). CI запускает его при каждом push/PR.
 - `tests/` — юнит-тесты каталога моделей, скачивания/проверки SHA-256 (на локальном HTTP-сервере), отмены загрузки, диспетчеризации local/API, настроек по умолчанию и сканера секретов.
-- `.github/workflows/ci.yml` — тесты на Windows и Linux (Python 3.12/3.13) и сборка Windows-пакета.
+- `.github/workflows/ci.yml` — тесты на Windows и Linux (Python 3.12/3.13), сборка Windows-пакета и Linux-пакета (со смоук-тестами под Xvfb).
 
 ```text
 src/
@@ -223,6 +241,11 @@ src/
   config.example.yaml  шаблон конфигурации (копируется в config.yaml при первом запуске)
 scripts/check_secrets.py  проверка утечек перед коммитом/сборкой
 scripts/make_assets.py    генерация app.ico / app-icon.png / splash.png из assets/icon-source.png
+scripts/build_installer.ps1  сборка установщика Inno Setup из dist\SkyslampWhisper
+scripts/make_version_info.py  версия exe для свойств файла Windows (из APP_VERSION)
+scripts/build_linux.sh    сборка Linux-пакета (PyInstaller + tar.gz)
+packaging/linux/          install.sh / uninstall.sh для Linux (per-user, ~/.local)
+installer/SkyslampWhisper.iss  сценарий установщика (per-user, ярлыки, сохранение настроек)
 assets/                иконка, логотип, сплэш
 assets/help/           аннотированные скриншоты для окна «Справка» (RU/EN)
 scripts/make_help_guide.py  генератор иллюстраций «Справки» из реального статус-бара
@@ -253,4 +276,4 @@ models/                скачанные модели (в .gitignore)
 
 ## English summary
 
-**Skyslamp Whisper** is a local-first tray dictation app for Windows (source also runs on Linux/macOS), based on WhisperWriter (GPL-3.0). It transcribes your speech with on-device GGUF models through transcribe.cpp — **no API key or internet required after the model download** — and pastes the text into the active window while keeping it on the clipboard. GigaAM v4 (Russian + English, 255 MB) is the default model; GigaAM v3, Parakeet v3, Qwen3-ASR 0.6B and Whisper large-v3-turbo are available from Settings → Model. The optional cloud API (Groq / OpenAI / any OpenAI-compatible server) lives on its own tab and stores its key in the git-ignored `API_KEY.txt`. See `build.ps1` for Windows packaging and `scripts/check_secrets.py` for the pre-commit secret scan.
+**Skyslamp Whisper** is a local-first tray dictation app for Windows and Linux x86_64 (source also runs on macOS), based on WhisperWriter (GPL-3.0). It transcribes your speech with on-device GGUF models through transcribe.cpp — **no API key or internet required after the model download** — and pastes the text into the active window while keeping it on the clipboard. GigaAM v4 (Russian + English, 255 MB) is the default model; GigaAM v3, Parakeet v3, Qwen3-ASR 0.6B and Whisper large-v3-turbo are available from Settings → Model. The optional cloud API (Groq / OpenAI / any OpenAI-compatible server) lives on its own tab and stores its key in the git-ignored `API_KEY.txt`. See `build.ps1` for Windows packaging and `scripts/check_secrets.py` for the pre-commit secret scan.

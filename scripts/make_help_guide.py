@@ -27,6 +27,17 @@ OUT = os.path.join(ROOT, 'assets', 'help')
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+
+def _app_version():
+    """Read APP_VERSION the same way the app does (shown on the guide badge)."""
+    import re
+    with open(os.path.join(SRC, 'utils.py'), encoding='utf-8') as f:
+        m = re.search(r"^APP_VERSION\s*=\s*'([^']+)'", f.read(), re.M)
+    return m.group(1) if m else '0.0.0'
+
+
+APP_VERSION = _app_version()
+
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from PySide6.QtWidgets import QApplication
 
@@ -206,7 +217,7 @@ def make_guide(lang, raw, geom, out_path):
     if lang == 'ru':
         title = 'Статус-бар Skyslamp Whisper'
         sub = 'Наведите курсор на кнопку — подсказка появится через 0,18 с. Клик выполняет действие.'
-        badge = 'Справка · Skyslamp Whisper 1.0.0'
+        badge = f'Справка · Skyslamp Whisper {APP_VERSION}'
         footer = [('Правый клик по значку в трее:', F_FOOTB, (255, 196, 107, 255)),
                   (' Настройки · Справка · История диктовок · Выход', F_FOOT, (160, 176, 210, 255))]
         ru_paras = [
@@ -237,7 +248,7 @@ def make_guide(lang, raw, geom, out_path):
     else:
         title = 'Skyslamp Whisper status bar'
         sub = 'Hover a button — its hint appears in 0.18 s. Click to perform the action.'
-        badge = 'Help · Skyslamp Whisper 1.0.0'
+        badge = f'Help · Skyslamp Whisper {APP_VERSION}'
         footer = [('Right-click the tray icon:', F_FOOTB, (255, 196, 107, 255)),
                   (' Settings · Справка · History · Exit', F_FOOT, (160, 176, 210, 255))]
         ru_paras = [

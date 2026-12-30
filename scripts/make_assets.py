@@ -19,6 +19,14 @@ ASSETS = os.path.join(ROOT, 'assets')
 SOURCE = os.path.join(ASSETS, 'icon-source.png')
 
 
+def _app_version():
+    """Read APP_VERSION without importing the app (assets build must stay lightweight)."""
+    import re
+    with open(os.path.join(ROOT, 'src', 'utils.py'), encoding='utf-8') as f:
+        m = re.search(r"^APP_VERSION\s*=\s*'([^']+)'", f.read(), re.M)
+    return m.group(1) if m else '0.0.0'
+
+
 def _font(names, size, bold=False):
     candidates = []
     if os.name == 'nt':
@@ -125,7 +133,7 @@ def build_splash(src_path: str):
         c = (255, 196, 110) if i % 3 == 0 else (122, 170, 255)
         draw.rounded_rectangle((x + i * 9, base_y - h // 2, x + i * 9 + 4, base_y + h // 2), radius=2, fill=c)
 
-    v = '1.0.0'
+    v = _app_version()
     tw = draw.textlength(v, font=f_small)
     draw.text((W - 20 - tw, 18), v, font=f_small, fill=(150, 164, 200))
 

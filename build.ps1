@@ -3,15 +3,18 @@
 # Usage (from the repo root):
 #   powershell -ExecutionPolicy Bypass -File build.ps1
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Python .venv\Scripts\python.exe
-#   powershell -ExecutionPolicy Bypass -File build.ps1 -BundleDefaultModel -Zip
+#   powershell -ExecutionPolicy Bypass -File build.ps1 -BundleDefaultModel -Zip -Installer
 #
-# Output: dist\SkyslampWhisper\SkyslampWhisper.exe (+ optional .zip).
+# Output: dist\SkyslampWhisper\SkyslampWhisper.exe (+ optional .zip and Inno Setup installer).
 # Local models are NOT bundled by default: the app downloads the chosen model on
 # first use. Pass -BundleDefaultModel to include GigaAM v4 (255 MB) for offline use.
+# Pass -Installer to compile dist\SkyslampWhisper-<version>-win-x64-setup.exe with
+# Inno Setup (requires ISCC.exe 6.3+ or 7.x; see scripts\build_installer.ps1).
 param(
     [string]$Python = "",
     [switch]$BundleDefaultModel,
-    [switch]$Zip
+    [switch]$Zip,
+    [switch]$Installer
 )
 
 # Native tools (transcribe.cpp, PyInstaller) log to stderr; with ErrorActionPreference=Stop
@@ -64,8 +67,12 @@ $badHook = Join-Path $site "_pyinstaller_hooks_contrib\stdhooks\hook-webrtcvad.p
 if (Test-Path $badHook) { Remove-Item -Force $badHook; Write-Host "Removed broken webrtcvad hook." }
 
 Write-Host "== PyInstaller ==" -ForegroundColor Cyan
+$verInfo = Join-Path $scratch "version_info.txt"
+& $Python "scripts\make_version_info.py" $verInfo | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Version info generation failed" }
 & $Python -m PyInstaller --noconfirm --clean --windowed --name SkyslampWhisper `
     --icon (Join-Path $src "assets\app.ico") `
+    --version-file $verInfo `
     --splash (Join-Path $src "assets\splash.png") `
     --paths (Join-Path $src "src") `
     --collect-all transcribe_cpp --collect-all transcribe_cpp_native `
@@ -146,6 +153,12 @@ if ($Zip) {
     Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
     Compress-Archive -Path $out -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host "ZIP: $zipPath" -ForegroundColor Green
+}
+
+if ($Installer) {
+    Write-Host "== Installer ==" -ForegroundColor Cyan
+    & (Join-Path $src "scripts\build_installer.ps1") -Python $Python -Version $version
+    if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
 }
 
 Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
