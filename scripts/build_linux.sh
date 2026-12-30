@@ -7,7 +7,8 @@
 #   ./scripts/build_linux.sh --bundle-model --tar   # offline: GigaAM v4 bundled
 #
 # Requires: python3 with requirements-dev.txt, bash, tar; system libs libportaudio2
-# (for running/smoke tests), libxcb-cursor0 etc. (see README -> Linux).
+# (for running/smoke tests), libxcb-cursor0 etc. (see README -> Linux), and xvfb-run
+# on headless machines (pynput imports the X server during PyInstaller analysis).
 # Environment: PYTHON (default python3).
 set -euo pipefail
 
@@ -28,6 +29,16 @@ done
 
 VERSION="$("$PYTHON" -c "import sys; sys.path.insert(0, 'src'); from utils import APP_VERSION; print(APP_VERSION)")"
 echo "== Skyslamp Whisper $VERSION (Linux x86_64) =="
+
+# pynput connects to the X server at import time, and PyInstaller imports it while
+# collecting submodules. On a headless build host re-run under a virtual X server
+# (xvfb-run) when one is available; explicit hidden imports below cover the case
+# when it is not.
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${_SKYSLAMP_XVFB:-}" ] \
+   && command -v xvfb-run >/dev/null 2>&1; then
+  export _SKYSLAMP_XVFB=1
+  exec xvfb-run -a bash "$0" "$@"
+fi
 
 if ! "$PYTHON" -c "import PyInstaller, transcribe_cpp, PySide6, sounddevice, soundfile, webrtcvad, httpx, yaml" 2>/dev/null; then
   echo "Build dependencies are missing. Run: $PYTHON -m pip install -r requirements-dev.txt" >&2
@@ -56,6 +67,9 @@ echo "== PyInstaller =="
   --collect-all transcribe_cpp --collect-all transcribe_cpp_native \
   --collect-all sounddevice --collect-all soundfile \
   --collect-submodules pynput \
+  --hidden-import pynput.keyboard._xorg --hidden-import pynput.mouse._xorg \
+  --collect-submodules Xlib \
+  --hidden-import evdev --collect-submodules evdev \
   --hidden-import webrtcvad --hidden-import _webrtcvad \
   --hidden-import PySide6.QtSvg \
   --hidden-import httpx --hidden-import socksio --collect-submodules socksio \
