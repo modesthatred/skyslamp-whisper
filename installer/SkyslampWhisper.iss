@@ -1,17 +1,19 @@
 ; Skyslamp Whisper - Windows installer (Inno Setup 6.3+ / 7.x)
 ;
-; Per-user install into %LOCALAPPDATA%\Programs\SkyslampWhisper: no administrator
-; rights needed, and the app can keep writing its config, history, API key and
-; models next to the exe (it is not designed for a read-only Program Files).
+; Standard machine-wide install into C:\Program Files\SkyslampWhisper with the
+; usual UAC prompt (portable use without installation is served by the ZIPs).
+; The app keeps config, history, API key, logs and models next to the exe, so
+; the installer grants Users modify rights on the app folder - otherwise a
+; normal user could not write anything under Program Files.
 ;
 ; Build (after build.ps1 has produced dist\SkyslampWhisper):
-;   ISCC.exe /DAppVersion=1.1.0 installer\SkyslampWhisper.iss
+;   ISCC.exe /DAppVersion=1.1.1 installer\SkyslampWhisper.iss
 ; or simply:
 ;   powershell -ExecutionPolicy Bypass -File scripts\build_installer.ps1
 
 #ifndef AppVersion
   ; Must match APP_VERSION in src/utils.py (checked by tests/test_version.py).
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.1.1"
 #endif
 
 #define AppName "Skyslamp Whisper"
@@ -38,9 +40,11 @@ VersionInfoProductName={#AppName}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} Setup
 
-; Per-user only (see the note at the top of this file).
-PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\SkyslampWhisper
+; Standard machine-wide install into C:\Program Files\SkyslampWhisper (UAC prompt).
+; /CURRENTUSER is accepted on the command line for automated tests only.
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=commandline
+DefaultDirName={autopf}\SkyslampWhisper
 DisableProgramGroupPage=yes
 DefaultGroupName={#AppName}
 AllowNoIcons=yes
@@ -76,9 +80,18 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "API_KEY.txt,history.jsonl
 ; and never delete it on uninstall.
 Source: "{#SourceDir}\src\config.yaml"; DestDir: "{app}\src"; Flags: onlyifdoesntexist uninsneveruninstall
 
+[Dirs]
+; The app writes config.yaml, history.jsonl, API_KEY.txt, logs/, models/ and
+; unsent_recordings/ next to the exe. Under Program Files a regular user cannot
+; do that, so grant Modify on the app folder; files copied below inherit it.
+Name: "{app}"; Permissions: users-modify
+
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Comment: "{#AppName}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+; Belt and suspenders: make sure the modify ACE also reaches files that already
+; existed before this run (upgrades) or were copied without inheritance.
+Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /grant *S-1-5-32-545:(OI)(CI)M /T /C /Q"; Flags: runhidden
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

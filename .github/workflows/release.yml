@@ -6,7 +6,7 @@ on:
       tag:
         description: "Release tag to attach assets to (created if missing)"
         required: true
-        default: "v1.1.0"
+        default: "v1.1.1"
   push:
     tags:
       - "v*"

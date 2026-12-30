@@ -6,7 +6,7 @@ import threading
 APP_NAME = 'Skyslamp Whisper'
 # SemVer. Bump on every published change (patch = fixes, minor = features) and add a
 # matching CHANGELOG section; each version gets its own git tag and GitHub release.
-APP_VERSION = '1.1.0'   # shown in Settings, written to logs/flow.log at start
+APP_VERSION = '1.1.1'   # shown in Settings, written to logs/flow.log at start
 
 
 class ConfigManager:

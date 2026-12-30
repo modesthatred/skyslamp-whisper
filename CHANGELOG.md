@@ -2,6 +2,20 @@
 
 All notable changes to Skyslamp Whisper are documented here.
 
+## [1.1.1] — 2026-12-30
+
+### Fixed
+
+- **Windows installer now performs a normal machine-wide install** into
+  `C:\Program Files\SkyslampWhisper` with the standard UAC prompt. Previously it
+  was a per-user install that defaulted to
+  `%LOCALAPPDATA%\Programs\SkyslampWhisper`; choosing Program Files in the wizard
+  failed with "Access denied".
+- The installer grants Users modify rights on the app folder (`[Dirs]`
+  permissions + `icacls`), so the application can still keep its config,
+  history, API key, logs and models next to the exe under Program Files.
+  Settings and user data are still preserved across upgrades and uninstalls.
+
 ## [1.1.0] — 2026-12-30
 
 ### Added

@@ -45,10 +45,14 @@ def test_release_workflow_default_tag_matches():
 def test_installer_script_contract():
     iss = _read('installer', 'SkyslampWhisper.iss')
     assert 'OutputBaseFilename=SkyslampWhisper-{#AppVersion}-win-x64-setup' in iss
-    assert 'PrivilegesRequired=lowest' in iss
+    # Standard machine-wide install: Program Files + UAC (+ modify rights for the app folder).
+    assert 'PrivilegesRequired=admin' in iss
+    assert 'DefaultDirName={autopf}\\SkyslampWhisper' in iss
+    assert 'Permissions: users-modify' in iss
+    assert 'icacls.exe' in iss
     assert 'onlyifdoesntexist uninsneveruninstall' in iss
     assert 'SkyslampWhisper.exe' in iss
-    assert 'destdir: "{app}"' in iss.lower() or 'DestDir: "{app}"' in iss
+    assert 'DestDir: "{app}"' in iss
 
 
 def test_linux_packaging_present():
