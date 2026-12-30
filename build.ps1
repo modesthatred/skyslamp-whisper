@@ -110,6 +110,10 @@ New-Item -ItemType Directory -Force (Join-Path $dd "assets\sounds") | Out-Null
 foreach ($wav in (Get-ChildItem (Join-Path $src "assets\sounds") -Filter "*.wav" -File)) {
     Copy-Item -Force $wav.FullName (Join-Path $dd "assets\sounds\$($wav.Name)")
 }
+New-Item -ItemType Directory -Force (Join-Path $dd "assets\help") | Out-Null
+foreach ($img in (Get-ChildItem (Join-Path $src "assets\help") -Filter "*.png" -File)) {
+    Copy-Item -Force $img.FullName (Join-Path $dd "assets\help\$($img.Name)")
+}
 
 # Fresh default config (never the developer's runtime src/config.yaml!).
 New-Item -ItemType Directory -Force (Join-Path $dd "src") | Out-Null

@@ -34,11 +34,12 @@ First public release. Based on the private 0.6.x fork of
   `transcribe` is off by default because on short phrases local recognition
   finishes before its 1 s cue ends. Stereo melody masters are kept in
   `assets/sounds/masters/`.
-- **Help guide (Справка)**: a designed instruction window (RU/EN) describing
-  every status-bar button, the tray menu and settings. It opens automatically on
-  first launch, from the tray menu («Справка»), and explains that EN translation
-  needs Whisper large-v3-turbo. Hover hints on status-bar buttons now appear in
-  180 ms instead of the OS default (~700 ms).
+- **Help guide (Справка)**: a dark visual guide built around an annotated
+  screenshot of the real status bar — arrows and callout bubbles explain every
+  control, with a dynamic Windows clipboard-history tip at the bottom. Generated
+  by `scripts/make_help_guide.py` in RU and EN; opens automatically on first
+  launch and from the tray menu («Справка»). Hover hints on status-bar buttons
+  now appear in 180 ms instead of the OS default (~700 ms).
 - **Windows clipboard history helper**: a one-time tip (with a button opening
   `ms-settings:clipboard`) when clipboard history is off, plus a permanent status
   row with «Open Windows Settings» / «Check» in Settings → Misc and a callout in
